@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../widgets/app_drawer.dart';
 import 'property/property_details_screen.dart';
 import 'chat/chat_conversation_screen.dart';
 

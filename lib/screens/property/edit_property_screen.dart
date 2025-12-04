@@ -87,7 +87,7 @@ class _EditPropertyScreenState extends State<EditPropertyScreen> {
       maxWidth: 1200,
     );
 
-    if (pickedFiles != null) {
+    if (pickedFiles.isNotEmpty) {
       setState(() {
         _newImages.addAll(pickedFiles.map((file) => File(file.path)));
       });
@@ -215,7 +215,6 @@ class _EditPropertyScreenState extends State<EditPropertyScreen> {
                 runSpacing: 8,
                 children: _existingImages.asMap().entries.map((entry) {
                   final index = entry.key;
-                  final image = entry.value;
                   return Stack(
                     children: [
                       Container(

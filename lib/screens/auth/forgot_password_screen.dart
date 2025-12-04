@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'reset_password_screen.dart';
+import '../../services/auth_service.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   @override
@@ -11,6 +12,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   bool _isLoading = false;
   bool _emailSent = false;
+  String _resetToken = '';
+  final AuthService _authService = AuthService();
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +129,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     MaterialPageRoute(
                       builder: (context) => ResetPasswordScreen(
                         email: _emailController.text,
-                        token: 'demo-token',
+                        token: _resetToken,
                       ),
                     ),
                   );
@@ -140,17 +143,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  void _sendResetLink() {
+  void _sendResetLink() async {
     if (_formKey.currentState!.validate()) {
       setState(() => _isLoading = true);
 
-      // Simulate API call
-      Future.delayed(Duration(seconds: 2), () {
+      final result = await _authService.requestPasswordReset(_emailController.text);
+
+      setState(() => _isLoading = false);
+
+      if (result['success']) {
         setState(() {
-          _isLoading = false;
           _emailSent = true;
+          _resetToken = result['token'];
         });
-      });
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result['message']),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 }

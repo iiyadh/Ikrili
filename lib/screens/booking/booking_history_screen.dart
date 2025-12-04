@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import './booking_details_screen.dart';
+import '../../services/booking_service.dart';
+import '../../models/booking_model.dart';
 
 class BookingHistoryScreen extends StatefulWidget {
   @override
@@ -7,8 +9,35 @@ class BookingHistoryScreen extends StatefulWidget {
 }
 
 class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
+  final BookingService _bookingService = BookingService();
   int _selectedFilter = 0; // 0: All, 1: Upcoming, 2: Completed, 3: Cancelled
-  List<Map<String, dynamic>> _bookings = [
+  List<Booking> _bookings = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBookings();
+  }
+
+  Future<void> _loadBookings() async {
+    setState(() => _isLoading = true);
+    try {
+      final userId = 1; // TODO: Replace with actual logged-in user ID
+      final bookings = await _bookingService.getBookingsByUser(userId);
+      setState(() {
+        _bookings = bookings;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error loading bookings: $e')),
+      );
+    }
+  }
+
+  List<Map<String, dynamic>> _oldBookings = [
     {
       'id': 'BK123456',
       'propertyTitle': 'Modern Apartment Downtown',
@@ -63,55 +92,79 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     },
   ];
 
-  List<Map<String, dynamic>> get _filteredBookings {
+  List<Booking> get _filteredBookings {
     switch (_selectedFilter) {
       case 1: // Upcoming
-        return _bookings.where((b) => b['status'] == 'confirmed' || b['status'] == 'pending').toList();
+        return _bookings.where((b) => b.status == 'confirmed' || b.status == 'pending').toList();
       case 2: // Completed
-        return _bookings.where((b) => b['status'] == 'completed').toList();
+        return _bookings.where((b) => b.status == 'completed').toList();
       case 3: // Cancelled
-        return _bookings.where((b) => b['status'] == 'cancelled').toList();
+        return _bookings.where((b) => b.status == 'cancelled').toList();
       default: // All
         return _bookings;
     }
   }
 
-  String _formatDate(String dateStr) {
-    final parts = dateStr.split('-');
-    if (parts.length == 3) {
-      return '${parts[2]}/${parts[1]}/${parts[0]}';
-    }
-    return dateStr;
+  String _formatDate(DateTime date) {
+    return '${date.day}/${date.month}/${date.year}';
   }
 
-  void _cancelBooking(int index) {
-    showDialog(
+  Future<void> _cancelBooking(Booking booking) async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Cancel Booking'),
-        content: Text('Are you sure you want to cancel this booking?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Are you sure you want to cancel this booking?'),
+            SizedBox(height: 16),
+            TextField(
+              controller: reasonController,
+              decoration: InputDecoration(
+                labelText: 'Cancellation Reason',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 3,
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(context, false),
             child: Text('No'),
           ),
           TextButton(
-            onPressed: () {
-              setState(() {
-                _bookings[index]['status'] = 'cancelled';
-                _bookings[index]['statusText'] = 'Cancelled';
-                _bookings[index]['statusColor'] = Colors.red;
-              });
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Booking cancelled')),
-              );
-            },
+            onPressed: () => Navigator.pop(context, true),
             child: Text('Yes', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
+
+    if (confirmed == true && booking.id != null) {
+      try {
+        final result = await _bookingService.cancelBooking(
+          booking.id!,
+          reasonController.text.isEmpty ? 'No reason provided' : reasonController.text,
+        );
+        if (result['success']) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Booking cancelled successfully')),
+          );
+          _loadBookings();
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(result['message'] ?? 'Failed to cancel booking')),
+          );
+        }
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -159,11 +212,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   label: 'Total',
                 ),
                 _buildStatItem(
-                  value: _bookings.where((b) => b['status'] == 'confirmed').length.toString(),
+                  value: _bookings.where((b) => b.status == 'confirmed').length.toString(),
                   label: 'Confirmed',
                 ),
                 _buildStatItem(
-                  value: _bookings.where((b) => b['status'] == 'pending').length.toString(),
+                  value: _bookings.where((b) => b.status == 'pending').length.toString(),
                   label: 'Pending',
                 ),
               ],
@@ -172,32 +225,37 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
 
           // Bookings List
           Expanded(
-            child: _filteredBookings.isEmpty
-                ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.calendar_today, size: 80, color: Colors.grey[400]),
-                  SizedBox(height: 20),
-                  Text(
-                    'No bookings found',
-                    style: TextStyle(fontSize: 20, color: Colors.grey[600]),
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'Book your first property viewing',
-                    style: TextStyle(color: Colors.grey[500]),
-                  ),
-                ],
-              ),
-            )
-                : ListView.builder(
-              padding: EdgeInsets.all(16),
-              itemCount: _filteredBookings.length,
-              itemBuilder: (context, index) {
-                return _buildBookingCard(_filteredBookings[index], index);
-              },
-            ),
+            child: _isLoading
+                ? Center(child: CircularProgressIndicator())
+                : _filteredBookings.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.calendar_today, size: 80, color: Colors.grey[400]),
+                            SizedBox(height: 20),
+                            Text(
+                              'No bookings found',
+                              style: TextStyle(fontSize: 20, color: Colors.grey[600]),
+                            ),
+                            SizedBox(height: 10),
+                            Text(
+                              'Book your first property viewing',
+                              style: TextStyle(color: Colors.grey[500]),
+                            ),
+                          ],
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _loadBookings,
+                        child: ListView.builder(
+                          padding: EdgeInsets.all(16),
+                          itemCount: _filteredBookings.length,
+                          itemBuilder: (context, index) {
+                            return _buildBookingCard(_filteredBookings[index]);
+                          },
+                        ),
+                      ),
           ),
         ],
       ),
@@ -236,9 +294,34 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     );
   }
 
-  Widget _buildBookingCard(Map<String, dynamic> booking, int index) {
-    final isUpcoming = booking['status'] == 'confirmed' || booking['status'] == 'pending';
-    final isCancellable = booking['status'] == 'confirmed' || booking['status'] == 'pending';
+  Widget _buildBookingCard(Booking booking) {
+    final isUpcoming = booking.status == 'confirmed' || booking.status == 'pending';
+    final isCancellable = booking.status == 'confirmed' || booking.status == 'pending';
+    
+    Color statusColor;
+    String statusText;
+    
+    switch (booking.status.toLowerCase()) {
+      case 'confirmed':
+        statusColor = Colors.green;
+        statusText = 'Confirmed';
+        break;
+      case 'pending':
+        statusColor = Colors.orange;
+        statusText = 'Pending';
+        break;
+      case 'cancelled':
+        statusColor = Colors.red;
+        statusText = 'Cancelled';
+        break;
+      case 'completed':
+        statusColor = Colors.blue;
+        statusText = 'Completed';
+        break;
+      default:
+        statusColor = Colors.grey;
+        statusText = booking.status;
+    }
 
     return Card(
       margin: EdgeInsets.only(bottom: 16),
@@ -248,12 +331,20 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
             context,
             MaterialPageRoute(
               builder: (context) => BookingDetailsScreen(
-                bookingId: booking['id'],
-                bookingData: booking,
+                bookingId: booking.id!,
+                bookingData: {
+                  'id': booking.id,
+                  'date': booking.bookingDate,
+                  'time': booking.bookingTime,
+                  'guests': booking.guests,
+                  'purpose': booking.purpose,
+                  'notes': booking.notes,
+                },
                 property: {
-                  'title': booking['propertyTitle'],
-                  'location': booking['propertyLocation'],
-                  'image': booking['propertyImage'],
+                  'id': booking.propertyId,
+                  'title': 'Property #${booking.propertyId}', // TODO: Load actual property details
+                  'location': 'Location',
+                  'image': '🏠',
                 },
               ),
             ),
@@ -271,20 +362,20 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   Container(
                     padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: booking['statusColor']!.withOpacity(0.1),
+                      color: statusColor.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: booking['statusColor']!),
+                      border: Border.all(color: statusColor),
                     ),
                     child: Text(
-                      booking['statusText'],
+                      statusText,
                       style: TextStyle(
-                        color: booking['statusColor'],
+                        color: statusColor,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
                   Text(
-                    booking['id'],
+                    'BK${booking.id}',
                     style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                   ),
                 ],
@@ -303,7 +394,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                     ),
                     child: Center(
                       child: Text(
-                        booking['propertyImage'],
+                        '🏠',
                         style: TextStyle(fontSize: 30),
                       ),
                     ),
@@ -314,7 +405,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          booking['propertyTitle'],
+                          'Property #${booking.propertyId}',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -322,7 +413,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          booking['propertyLocation'],
+                          booking.purpose,
                           style: TextStyle(color: Colors.grey[600]),
                         ),
                       ],
@@ -342,17 +433,17 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   _buildBookingDetail(
                     icon: Icons.calendar_today,
                     title: 'Date',
-                    value: _formatDate(booking['date']),
+                    value: _formatDate(booking.bookingDate),
                   ),
                   _buildBookingDetail(
                     icon: Icons.access_time,
                     title: 'Time',
-                    value: booking['time'],
+                    value: booking.bookingTime,
                   ),
                   _buildBookingDetail(
                     icon: Icons.people,
                     title: 'Guests',
-                    value: '${booking['guests']}',
+                    value: '${booking.guests}',
                   ),
                 ],
               ),
@@ -364,7 +455,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => _cancelBooking(index),
+                        onPressed: () => _cancelBooking(booking),
                         style: OutlinedButton.styleFrom(
                           side: BorderSide(color: Colors.red),
                         ),

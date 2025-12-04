@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'widgets/app_drawer.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/favorites_screen.dart';
@@ -140,7 +139,7 @@ class MyApp extends StatelessWidget {
             return MaterialPageRoute(
               builder: (_) => PaymentScreen(
                 amount: args?['amount'] ?? 0.0,
-                bookingId: args?['bookingId'] ?? '',
+                bookingId: args?['bookingId'] ?? '', userId: args?['userId'] ?? 0,
               ),
             );
 

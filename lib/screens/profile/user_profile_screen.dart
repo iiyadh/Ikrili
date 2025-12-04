@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../widgets/app_drawer.dart';
 import '../settings_screen.dart';
 import 'edit_profile_screen.dart';
 import 'my_properties_screen.dart';

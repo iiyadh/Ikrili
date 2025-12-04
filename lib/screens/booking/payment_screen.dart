@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
+import '../../services/booking_service.dart';
 
 class PaymentScreen extends StatefulWidget {
   final double amount;
-  final String bookingId;
+  final int bookingId;
+  final int userId;
 
-  PaymentScreen({required this.amount, required this.bookingId});
+  PaymentScreen({
+    required this.amount,
+    required this.bookingId,
+    required this.userId,
+  });
 
   @override
   _PaymentScreenState createState() => _PaymentScreenState();
 }
 
 class _PaymentScreenState extends State<PaymentScreen> {
+  final BookingService _bookingService = BookingService();
   String _selectedMethod = 'credit_card';
   final TextEditingController _cardNumberController = TextEditingController();
   final TextEditingController _expiryController = TextEditingController();
@@ -61,7 +68,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     },
   ];
 
-  void _processPayment() {
+  Future<void> _processPayment() async {
     if (_selectedMethod == 'credit_card') {
       if (_cardNumberController.text.isEmpty ||
           _expiryController.text.isEmpty ||
@@ -76,14 +83,46 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     setState(() => _isProcessing = true);
 
-    // Simulate payment processing
-    Future.delayed(Duration(seconds: 3), () {
+    try {
+      final result = await _bookingService.processPayment(
+        bookingId: widget.bookingId,
+        userId: widget.userId,
+        amount: widget.amount,
+        paymentMethod: _selectedMethod,
+        paymentGateway: _getPaymentGateway(),
+      );
+
       setState(() => _isProcessing = false);
-      _showPaymentSuccess();
-    });
+
+      if (result['success']) {
+        _showPaymentSuccess(result['paymentId']);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result['message'] ?? 'Payment failed')),
+        );
+      }
+    } catch (e) {
+      setState(() => _isProcessing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error processing payment: $e')),
+      );
+    }
   }
 
-  void _showPaymentSuccess() {
+  String _getPaymentGateway() {
+    switch (_selectedMethod) {
+      case 'paypal':
+        return 'PayPal';
+      case 'google_pay':
+        return 'Google Pay';
+      case 'apple_pay':
+        return 'Apple Pay';
+      default:
+        return 'Stripe';
+    }
+  }
+
+  void _showPaymentSuccess(int paymentId) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -101,7 +140,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
           children: [
             Text('Your payment has been processed successfully.'),
             SizedBox(height: 16),
-            Text('Booking ID: ${widget.bookingId}'),
+            Text('Booking ID: BK${widget.bookingId}'),
+            Text('Payment ID: PY$paymentId'),
             Text('Amount: \$${widget.amount.toStringAsFixed(2)}'),
             Text('Date: ${DateTime.now().toString().split(' ')[0]}'),
           ],

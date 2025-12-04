@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/auth_service.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   final String email;
@@ -18,6 +19,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
   bool _passwordChanged = false;
+  final AuthService _authService = AuthService();
 
   String? _validatePassword(String? value) {
     if (value == null || value.isEmpty) {
@@ -45,17 +47,28 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     return null;
   }
 
-  void _resetPassword() {
+  void _resetPassword() async {
     if (_formKey.currentState!.validate()) {
       setState(() => _isLoading = true);
 
-      // Simulate API call
-      Future.delayed(Duration(seconds: 2), () {
-        setState(() {
-          _isLoading = false;
-          _passwordChanged = true;
-        });
-      });
+      final result = await _authService.resetPassword(
+        email: widget.email,
+        token: widget.token,
+        newPassword: _passwordController.text,
+      );
+
+      setState(() => _isLoading = false);
+
+      if (result['success']) {
+        setState(() => _passwordChanged = true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result['message']),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 

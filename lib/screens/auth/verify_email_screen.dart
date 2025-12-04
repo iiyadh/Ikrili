@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../home_screen.dart';
+import '../../services/auth_service.dart';
 
 class VerifyEmailScreen extends StatefulWidget {
   final String email;
@@ -18,6 +19,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   bool _isResending = false;
   int _resendTimer = 60;
   bool _canResend = false;
+  final AuthService _authService = AuthService();
 
   @override
   void initState() {
@@ -51,7 +53,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     });
   }
 
-  void _verifyCode() {
+  void _verifyCode() async {
     final code = _controllers.map((c) => c.text).join();
     if (code.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,18 +64,35 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
     setState(() => _isLoading = true);
 
-    // Simulate API call
-    Future.delayed(Duration(seconds: 2), () {
-      setState(() => _isLoading = false);
+    // In a real app, you would verify the code with the backend
+    // For now, we'll just mark the email as verified
+    final result = await _authService.verifyEmail(widget.email);
+
+    setState(() => _isLoading = false);
+
+    if (result['success']) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Email verified successfully!'),
+          backgroundColor: Colors.green,
+        ),
+      );
       // Navigate to home screen
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => HomeScreen()),
       );
-    });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result['message']),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
-  void _resendCode() {
+  void _resendCode() async {
     if (!_canResend) return;
 
     setState(() {
@@ -82,14 +101,18 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       _resendTimer = 60;
     });
 
-    // Simulate API call
-    Future.delayed(Duration(seconds: 2), () {
-      setState(() => _isResending = false);
-      _startResendTimer();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Verification code sent')),
-      );
-    });
+    // In a real app, you would request a new verification code from the backend
+    // For now, we'll just simulate the request
+    await Future.delayed(Duration(seconds: 1));
+
+    setState(() => _isResending = false);
+    _startResendTimer();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Verification code sent'),
+        backgroundColor: Colors.green,
+      ),
+    );
   }
 
   void _onCodeChanged(int index, String value) {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../services/chat_service.dart';
+import '../../models/chat_model.dart';
 
 class ChatMediaScreen extends StatefulWidget {
-  final String chatId;
+  final int chatId;
   final String userName;
 
   ChatMediaScreen({required this.chatId, required this.userName});
@@ -11,9 +13,101 @@ class ChatMediaScreen extends StatefulWidget {
 }
 
 class _ChatMediaScreenState extends State<ChatMediaScreen> {
+  final ChatService _chatService = ChatService();
   int _selectedTab = 0; // 0: Photos, 1: Videos, 2: Documents, 3: Links
+  bool _isLoading = true;
+  
+  List<Message> _allMessages = [];
+  List<Map<String, dynamic>> _photos = [];
+  List<Map<String, dynamic>> _videos = [];
+  List<Map<String, dynamic>> _documents = [];
+  List<Map<String, dynamic>> _links = [];
 
-  final List<Map<String, dynamic>> _photos = [
+  @override
+  void initState() {
+    super.initState();
+    _loadMedia();
+  }
+
+  Future<void> _loadMedia() async {
+    setState(() => _isLoading = true);
+    
+    try {
+      final messages = await _chatService.getChatMessages(widget.chatId);
+      
+      // Filter messages by type
+      final photos = <Map<String, dynamic>>[];
+      final videos = <Map<String, dynamic>>[];
+      final documents = <Map<String, dynamic>>[];
+      final links = <Map<String, dynamic>>[];
+      
+      for (var message in messages) {
+        if (message.mediaUrl != null && message.mediaUrl!.isNotEmpty) {
+          final mediaData = {
+            'id': message.id,
+            'url': message.mediaUrl,
+            'date': _formatDate(message.createdAt),
+            'sender': message.senderId.toString(),
+            'type': message.messageType,
+          };
+          
+          switch (message.messageType) {
+            case 'image':
+              photos.add(mediaData);
+              break;
+            case 'video':
+              videos.add({...mediaData, 'duration': '0:00'});
+              break;
+            case 'document':
+              documents.add({
+                ...mediaData,
+                'name': message.message,
+                'size': 'Unknown',
+              });
+              break;
+            case 'link':
+              links.add({
+                ...mediaData,
+                'title': message.message,
+              });
+              break;
+          }
+        }
+      }
+      
+      setState(() {
+        _allMessages = messages;
+        _photos = photos;
+        _videos = videos;
+        _documents = documents;
+        _links = links;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load media: $e')),
+      );
+    }
+  }
+
+  String _formatDate(DateTime dateTime) {
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+    
+    if (difference.inDays == 0) {
+      return 'Today';
+    } else if (difference.inDays == 1) {
+      return 'Yesterday';
+    } else if (difference.inDays < 30) {
+      return '${difference.inDays} days ago';
+    } else {
+      return '${dateTime.month}/${dateTime.day}';
+    }
+  }
+
+  // Keep old mock data for demo purposes if no real data
+  final List<Map<String, dynamic>> _mockPhotos = [
     {
       'id': 1,
       'url': 'photo1',
@@ -140,8 +234,8 @@ class _ChatMediaScreenState extends State<ChatMediaScreen> {
         title: Text('Media, Files & Links'),
         actions: [
           IconButton(
-            icon: Icon(Icons.search),
-            onPressed: () {},
+            icon: Icon(Icons.refresh),
+            onPressed: _loadMedia,
           ),
           PopupMenuButton(
             itemBuilder: (context) => [
@@ -158,10 +252,17 @@ class _ChatMediaScreenState extends State<ChatMediaScreen> {
                 value: 'share',
               ),
             ],
+            onSelected: (value) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Feature coming soon')),
+              );
+            },
           ),
         ],
       ),
-      body: Column(
+      body: _isLoading
+          ? Center(child: CircularProgressIndicator())
+          : Column(
         children: [
           // Tabs
           Container(
@@ -203,13 +304,6 @@ class _ChatMediaScreenState extends State<ChatMediaScreen> {
                 ),
                 _buildStatItem(
                   icon: Icons.link,
-                  value: '${_links.length}',
-                  label: 'Links',
-                ),
-              ],
-            ),
-          ),
-
           // Media Grid/List
           Expanded(
             child: _currentList.isEmpty
@@ -233,23 +327,38 @@ class _ChatMediaScreenState extends State<ChatMediaScreen> {
                     _emptyMessage,
                     style: TextStyle(fontSize: 20, color: Colors.grey[600]),
                   ),
+                  SizedBox(height: 10),
+                  Text(
+                    'Media shared in this chat will appear here',
+                    style: TextStyle(color: Colors.grey[500]),
+                  ),
                 ],
               ),
             )
-                : _selectedTab < 2 // Photos and Videos use grid
-                ? GridView.builder(
-              padding: EdgeInsets.all(8),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: 4,
-                mainAxisSpacing: 4,
-              ),
-              itemCount: _currentList.length,
-              itemBuilder: (context, index) {
-                return _buildMediaGridItem(_currentList[index]);
-              },
-            )
-                : ListView.builder(
+                : RefreshIndicator(
+                    onRefresh: _loadMedia,
+                    child: _selectedTab < 2 // Photos and Videos use grid
+                        ? GridView.builder(
+                            padding: EdgeInsets.all(8),
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 4,
+                              mainAxisSpacing: 4,
+                            ),
+                            itemCount: _currentList.length,
+                            itemBuilder: (context, index) {
+                              return _buildMediaGridItem(_currentList[index]);
+                            },
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.all(16),
+                            itemCount: _currentList.length,
+                            itemBuilder: (context, index) {
+                              return _buildMediaListItem(_currentList[index]);
+                            },
+                          ),
+                  ),
+          ),    : ListView.builder(
               padding: EdgeInsets.all(16),
               itemCount: _currentList.length,
               itemBuilder: (context, index) {

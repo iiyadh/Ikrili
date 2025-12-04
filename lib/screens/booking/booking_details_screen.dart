@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import './payment_screen.dart';
+import '../../services/booking_service.dart';
+import '../../models/booking_model.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
-  final String bookingId;
+  final int bookingId;
   final Map<String, dynamic> bookingData;
   final Map<String, dynamic> property;
 
@@ -17,6 +19,31 @@ class BookingDetailsScreen extends StatefulWidget {
 }
 
 class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
+  final BookingService _bookingService = BookingService();
+  Booking? _booking;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBookingDetails();
+  }
+
+  Future<void> _loadBookingDetails() async {
+    try {
+      final booking = await _bookingService.getBookingById(widget.bookingId);
+      setState(() {
+        _booking = booking;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error loading booking: $e')),
+      );
+    }
+  }
+
   final List<Map<String, dynamic>> _timeline = [
     {
       'title': 'Booking Requested',
@@ -59,30 +86,62 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     },
   ];
 
-  void _cancelBooking() {
-    showDialog(
+  Future<void> _cancelBooking() async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Cancel Booking'),
-        content: Text('Are you sure you want to cancel this booking?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Are you sure you want to cancel this booking?'),
+            SizedBox(height: 16),
+            TextField(
+              controller: reasonController,
+              decoration: InputDecoration(
+                labelText: 'Cancellation Reason',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 3,
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(context, false),
             child: Text('No'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Booking cancelled')),
-              );
-              Navigator.pop(context);
-            },
+            onPressed: () => Navigator.pop(context, true),
             child: Text('Yes', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
+
+    if (confirmed == true) {
+      try {
+        final result = await _bookingService.cancelBooking(
+          widget.bookingId,
+          reasonController.text.isEmpty ? 'No reason provided' : reasonController.text,
+        );
+        if (result['success']) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Booking cancelled successfully')),
+          );
+          Navigator.pop(context);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(result['message'] ?? 'Failed to cancel booking')),
+          );
+        }
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    }
   }
 
   void _rescheduleBooking() {
@@ -90,12 +149,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   }
 
   void _makePayment() {
+    final amount = _booking?.amount ?? 100.00;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => PaymentScreen(
-          amount: 100.00,
+          amount: amount,
           bookingId: widget.bookingId,
+          userId: _booking?.userId ?? 1,
         ),
       ),
     );
@@ -103,6 +164,20 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        appBar: AppBar(title: Text('Booking Details')),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_booking == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text('Booking Details')),
+        body: Center(child: Text('Booking not found')),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text('Booking Details'),
@@ -141,7 +216,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                           style: TextStyle(color: Colors.grey[600]),
                         ),
                         Text(
-                          widget.bookingId,
+                          widget.bookingId as String,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Colors.blue,
@@ -482,6 +557,81 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 Text(
                   step['time'],
                   style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge(String status) {
+    Color statusColor;
+    IconData statusIcon;
+    String statusText;
+    String statusDescription;
+
+    switch (status.toLowerCase()) {
+      case 'confirmed':
+        statusColor = Colors.green;
+        statusIcon = Icons.check_circle;
+        statusText = 'Booking Confirmed';
+        statusDescription = 'Your booking has been confirmed by the property owner';
+        break;
+      case 'pending':
+        statusColor = Colors.orange;
+        statusIcon = Icons.schedule;
+        statusText = 'Booking Pending';
+        statusDescription = 'Waiting for property owner confirmation';
+        break;
+      case 'cancelled':
+        statusColor = Colors.red;
+        statusIcon = Icons.cancel;
+        statusText = 'Booking Cancelled';
+        statusDescription = 'This booking has been cancelled';
+        break;
+      case 'completed':
+        statusColor = Colors.blue;
+        statusIcon = Icons.check_circle_outline;
+        statusText = 'Booking Completed';
+        statusDescription = 'This booking has been completed';
+        break;
+      default:
+        statusColor = Colors.grey;
+        statusIcon = Icons.info;
+        statusText = 'Unknown Status';
+        statusDescription = 'Status information not available';
+    }
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(
+        color: statusColor.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: statusColor),
+      ),
+      child: Row(
+        children: [
+          Icon(statusIcon, color: statusColor),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: statusColor,
+                  ),
+                ),
+                Text(
+                  statusDescription,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: statusColor.withOpacity(0.8),
+                  ),
                 ),
               ],
             ),

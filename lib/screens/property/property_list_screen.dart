@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../widgets/app_drawer.dart';
 import 'property_details_screen.dart';
 import 'add_property_screen.dart';
 import 'search_filter_screen.dart';

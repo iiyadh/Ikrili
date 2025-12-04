@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import './booking_history_screen.dart';
 import './booking_details_screen.dart';
-
 
 class BookingConfirmationScreen extends StatelessWidget {
   final Map<String, dynamic> bookingData;
@@ -160,7 +160,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                                   style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                                 ),
                                 Text(
-                                  'BK${DateTime.now().millisecondsSinceEpoch}',
+                                  'BK${bookingData['id'] ?? DateTime.now().millisecondsSinceEpoch}',
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -173,7 +173,12 @@ class BookingConfirmationScreen extends StatelessWidget {
                           IconButton(
                             icon: Icon(Icons.copy, size: 20),
                             onPressed: () {
-                              // Copy booking ID
+                              Clipboard.setData(ClipboardData(
+                                text: 'BK${bookingData['id'] ?? DateTime.now().millisecondsSinceEpoch}',
+                              ));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Booking ID copied to clipboard')),
+                              );
                             },
                           ),
                         ],
@@ -265,7 +270,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (context) => BookingDetailsScreen(
-                            bookingId: 'BK${DateTime.now().millisecondsSinceEpoch}',
+                            bookingId: bookingData['id'] ?? 0,
                             bookingData: bookingData,
                             property: property,
                           ),

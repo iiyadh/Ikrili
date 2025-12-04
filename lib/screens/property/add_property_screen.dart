@@ -64,7 +64,7 @@ class _AddPropertyScreenState extends State<AddPropertyScreen> {
       maxWidth: 1200,
     );
 
-    if (pickedFiles != null) {
+    if (pickedFiles.isNotEmpty) {
       setState(() {
         _images.addAll(pickedFiles.map((file) => File(file.path)));
       });

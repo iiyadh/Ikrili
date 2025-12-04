@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import './booking_confirmation_screen.dart';
+import '../../services/booking_service.dart';
+import '../../models/booking_model.dart';
 
 class BookingScreen extends StatefulWidget {
   final Map<String, dynamic> property;
@@ -11,6 +13,7 @@ class BookingScreen extends StatefulWidget {
 }
 
 class _BookingScreenState extends State<BookingScreen> {
+  final BookingService _bookingService = BookingService();
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
   int _guests = 1;
@@ -53,7 +56,7 @@ class _BookingScreenState extends State<BookingScreen> {
     }
   }
 
-  void _submitBooking() {
+  Future<void> _submitBooking() async {
     if (_selectedDate == null || _selectedTime == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Please select date and time')),
@@ -63,28 +66,57 @@ class _BookingScreenState extends State<BookingScreen> {
 
     setState(() => _isLoading = true);
 
-    final bookingData = {
-      'property': widget.property,
-      'date': _selectedDate,
-      'time': _selectedTime,
-      'guests': _guests,
-      'purpose': _purpose,
-      'notes': _notesController.text,
-    };
-
-    // Simulate API call
-    Future.delayed(Duration(seconds: 2), () {
-      setState(() => _isLoading = false);
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => BookingConfirmationScreen(
-            bookingData: bookingData,
-            property: widget.property,
-          ),
-        ),
+    try {
+      // Create booking object
+      final booking = Booking(
+        userId: 1, // TODO: Replace with actual logged-in user ID
+        propertyId: widget.property['id'] ?? 0,
+        bookingDate: _selectedDate!,
+        bookingTime: _selectedTime!.format(context),
+        guests: _guests,
+        purpose: _purpose,
+        notes: _notesController.text.isEmpty ? null : _notesController.text,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
       );
-    });
+
+      // Create booking using service
+      final result = await _bookingService.createBooking(booking);
+
+      setState(() => _isLoading = false);
+
+      if (result['success']) {
+        final bookingId = result['bookingId'];
+        final bookingData = {
+          'id': bookingId,
+          'property': widget.property,
+          'date': _selectedDate,
+          'time': _selectedTime,
+          'guests': _guests,
+          'purpose': _purpose,
+          'notes': _notesController.text,
+        };
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => BookingConfirmationScreen(
+              bookingData: bookingData,
+              property: widget.property,
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result['message'] ?? 'Failed to create booking')),
+        );
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e')),
+      );
+    }
   }
 
   @override
