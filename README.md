@@ -234,7 +234,7 @@ The database is automatically initialized on first launch. See `lib/database/dat
 - [BOOKING_SERVICE_INTEGRATION.md](BOOKING_SERVICE_INTEGRATION.md) - Detailed booking service implementation
 - [NAVIGATION_GUIDE.md](NAVIGATION_GUIDE.md) - Complete navigation flow
 - [SCREEN_INTEGRATION_GUIDE.md](SCREEN_INTEGRATION_GUIDE.md) - Screen integration details
-- [C4_MODEL.md](C4 Model) - Architecture
+- [C4_MODEL.md](C4_MODEL.md) - Architecture
 ## 🎨 UI/UX Features
 
 - Material Design components
